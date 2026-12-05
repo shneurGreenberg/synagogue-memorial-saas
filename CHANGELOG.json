@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.43.1",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "type": "fixed",
+        "text": "התניא היומי: כשהשיעור הוא מתוך הקדמת המלקט או קטע אחר שאינו פרק (חינוך קטן, הסכמות, שער הספר), הלוח מציג את שם הקטע במקום מספר פרק שגוי (למשל «ליקוטי אמרים, הקדמת המלקט» במקום «ליקוטי אמרים פרק 13»)",
+        "text_ru": "Ежедневная Тания: если урок из Предисловия составителя или другого раздела, который не является главой (Хинух Катан, одобрения, титульный лист), доска показывает название раздела вместо ошибочного номера главы",
+        "text_en": "Daily Tanya: when the portion is from the Compiler's Foreword or another non-chapter section (Chinukh Katan, Approbations, Title Page), the board shows the section name instead of a wrong chapter number"
+      }
+    ]
+  },
+  {
     "version": "1.43.0",
     "date": "2026-11-22",
     "items": [
