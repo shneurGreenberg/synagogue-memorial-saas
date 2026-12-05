@@ -17,10 +17,51 @@ describe('daily-tanya-label', () => {
   describe('formatTanyaRef', () => {
     const cases = [
       {
+        ref: 'Tanya, Part I; Likkutei Amarim 1:1',
+        en: 'Likkutei Amarim, ch. 1',
+        he: `ליקוטי אמרים, פרק ${gematriaDay(1)}`,
+        ru: 'Ликутей Амарим, гл. 1',
+      },
+      {
         ref: 'Tanya, Part I; Likkutei Amarim 12:3',
         en: 'Likkutei Amarim, ch. 12',
         he: `ליקוטי אמרים, פרק ${gematriaDay(12)}`,
         ru: 'Ликутей Амарим, гл. 12',
+      },
+      {
+        ref: "Tanya, Part I; Likkutei Amarim, Compiler's Foreword 13",
+        en: "Likkutei Amarim, Compiler's Foreword",
+        he: 'ליקוטי אמרים, הקדמת המלקט',
+        ru: 'Ликутей Амарим, Предисловие составителя',
+        noChapterWord: true,
+      },
+      {
+        ref: 'Tanya, Part II; Shaar HaYichud VehaEmunah, Chinukh Katan 2',
+        en: "Sha'ar HaYichud VehaEmunah, Chinukh Katan",
+        he: 'שער היחוד והאמונה, חינוך קטן',
+        ru: 'Шаар ха-Йихуд ве-ха-Эмуна, Хинух Катан',
+        noChapterWord: true,
+      },
+      {
+        ref: 'Tanya, Part I; Likkutei Amarim, Approbation 1:2',
+        en: 'Likkutei Amarim, Approbations',
+        he: 'ליקוטי אמרים, הסכמות',
+        ru: 'Ликутей Амарим, Одобрения (Аскамот)',
+        noChapterWord: true,
+      },
+      {
+        ref: 'Tanya, Part I; Likkutei Amarim, Title Page 1',
+        en: 'Likkutei Amarim, Title Page',
+        he: 'ליקוטי אמרים, שער הספר',
+        ru: 'Ликутей Амарим, Титульный лист',
+        noChapterWord: true,
+      },
+      {
+        ref: 'Tanya, Part I; Likkutei Amarim, Mystery Note 4',
+        en: 'Likkutei Amarim, Mystery Note 4',
+        he: 'ליקוטי אמרים, Mystery Note 4',
+        ru: 'Ликутей Амарим, Mystery Note 4',
+        noChapterWord: true,
       },
       {
         ref: "Tanya, Part II; Sha'ar HaYichud VehaEmunah 8:4",
@@ -65,6 +106,16 @@ describe('daily-tanya-label', () => {
       if (row.ru) {
         it(`formats ${row.ref} for ru`, () => {
           assert.equal(formatTanyaRef(row.ref, 'ru'), row.ru);
+        });
+      }
+      if (row.noChapterWord) {
+        it(`does not treat ${row.ref} as a chapter`, () => {
+          for (const lang of ['en', 'he', 'ru']) {
+            const formatted = formatTanyaRef(row.ref, lang);
+            assert.equal(/\bch\./i.test(formatted), false);
+            assert.equal(formatted.includes('פרק'), false);
+            assert.equal(formatted.includes('гл.'), false);
+          }
         });
       }
     }
