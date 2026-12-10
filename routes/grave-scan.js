@@ -14,7 +14,13 @@ const {
   permissionAllows,
   getDefaultLandingPath,
 } = require('../lib/admin-users');
-const { isAllowedImageUpload, publicErrorMessage } = require('../lib/http-security');
+const { publicErrorMessage } = require('../lib/http-security');
+const {
+  imageFileFilter,
+  normalizeUploadError,
+  rejectHeicBuffer,
+  sendUploadRejection,
+} = require('../lib/image-upload-policy');
 const { buildPublicBoardThemeRender } = require('../lib/public-board-theme');
 
 const router = express.Router();
@@ -32,12 +38,7 @@ const { MAX_UPLOAD_BYTES } = require('../lib/upload-limits');
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD_BYTES },
-  fileFilter(req, file, cb) {
-    if (!isAllowedImageUpload(file)) {
-      return cb(new Error('image_only'));
-    }
-    return cb(null, true);
-  },
+  fileFilter: imageFileFilter(),
 });
 
 function acceptScanUpload(req, res, next) {
@@ -51,17 +52,15 @@ function acceptScanUpload(req, res, next) {
     { name: 'photo', maxCount: 1 },
     { name: 'file', maxCount: 1 },
   ])(req, res, (err) => {
-    if (!err) {
-      return next();
+    if (err) {
+      return sendUploadRejection(req, res, normalizeUploadError(err, req));
     }
-    const tooLarge = err.code === 'LIMIT_FILE_SIZE';
-    return res.status(400).json({
-      ok: false,
-      error: tooLarge ? 'image_too_large' : 'image_only',
-      message: tooLarge
-        ? 'Фото больше 10 МБ. Снимите плиту ближе или выберите файл поменьше.'
-        : 'Нужна фотография JPG, PNG или WebP.',
-    });
+    const uploaded = req.file
+      || (req.files && (req.files.image || req.files.photo || req.files.file) || [])[0];
+    if (uploaded && rejectHeicBuffer(req, res, uploaded.buffer)) {
+      return undefined;
+    }
+    return next();
   });
 }
 

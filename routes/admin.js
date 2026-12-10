@@ -73,8 +73,6 @@ const {
   slugLockRemainingMs,
   recordLoginFailure,
   recordLoginSuccess,
-  isAllowedImageUpload,
-  isAllowedCommunityLogoUpload,
   publicErrorMessage,
 } = require('../lib/http-security');
 const {
@@ -314,7 +312,10 @@ function canApplySavedViews(permissions) {
 
 const MIME_EXT = {
     'image/jpeg': '.jpg',
+    'image/jpg': '.jpg',
+    'image/pjpeg': '.jpg',
     'image/png': '.png',
+    'image/x-png': '.png',
     'image/webp': '.webp',
     'image/gif': '.gif',
 };
@@ -345,31 +346,27 @@ const storage = multer.diskStorage({
 });
 
 const { MAX_UPLOAD_BYTES } = require('../lib/upload-limits');
+const { imageFileFilter, normalizeUploadError } = require('../lib/image-upload-policy');
 
 const upload = multer({
     storage,
     limits: { fileSize: MAX_UPLOAD_BYTES },
-    fileFilter: function (req, file, cb) {
-        if (file.fieldname === 'logo') {
-            if (!isAllowedCommunityLogoUpload(file)) {
-                return cb(new Error('Only JPEG, PNG, WebP, GIF, or SVG images are allowed'));
-            }
-        } else if (!isAllowedImageUpload(file)) {
-            return cb(new Error('Only JPEG, PNG, WebP, and GIF images are allowed'));
-        }
-        cb(null, true);
-    },
+    fileFilter: imageFileFilter({ svgFields: ['logo'] }),
 });
 
 // 1.33.0 audit #7: every disk upload is verified by magic bytes; bad files are deleted.
 const { verifyRequestUploads } = require('../lib/upload-magic');
 function withMagicCheck(mw) {
     return (req, res, next) => mw(req, res, (err) => {
-        if (err) return next(err);
+        if (err) return next(normalizeUploadError(err, req));
         const bad = verifyRequestUploads(req);
         if (bad) {
-            const wantsJson = req.xhr || String(req.get('Accept') || '').includes('json');
-            return wantsJson ? res.status(400).json({ ok: false, error: bad }) : res.status(400).send(bad);
+            const error = normalizeUploadError({ message: bad, code: bad }, req);
+            const wantsJson = req.xhr || String(req.get('Accept') || '').includes('json')
+                || req.get('X-Requested-With') === 'XMLHttpRequest';
+            return wantsJson
+                ? res.status(error.status || 400).json({ ok: false, error: error.message })
+                : res.status(error.status || 400).send(error.message);
         }
         return next();
     });
@@ -446,6 +443,10 @@ async function loadAdminContext(req, res, next) {
         req.adminUser = req.session.adminUsername
             ? findAdminUser(synagogue, req.session.adminUsername)
             : null;
+        req.adminLanguage = (req.adminUser && req.adminUser.adminLanguage)
+            || (synagogue && synagogue.adminLanguage)
+            || (synagogue && synagogue.language)
+            || '';
         return next();
     } catch (err) {
         return next(err);
@@ -3027,12 +3028,15 @@ router.use((err, req, res, next) => {
         return next();
     }
 
-    const status = err.status || err.statusCode || 500;
-    const message = publicErrorMessage(err);
+    const error = normalizeUploadError(err, req);
+    const status = error.userFacing
+        ? (error.status || 400)
+        : (error.status || error.statusCode || 500);
+    const message = publicErrorMessage(error);
 
-    if (err instanceof multer.MulterError) {
+    if (error.userFacing || err instanceof multer.MulterError) {
         if (wantsJson(req)) {
-            return res.status(400).json({ ok: false, error: message });
+            return res.status(status).json({ ok: false, error: message });
         }
         const slug = req.params.slug || req.session.adminSlug || '';
         return res.redirect(`/admin/${slug}/dashboard?error=upload`);
