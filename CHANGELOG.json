@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.43.4",
+    "date": "2026-12-11",
+    "items": [
+      {
+        "type": "fixed",
+        "text": "העלאת תמונה למצגת לא נכשלת עוד כשלנתונים אחרים של הקהילה יש בעיית תקינות. שגיאות שרת בהעלאה נרשמות ביומן",
+        "text_ru": "Загрузка изображения в слайд-шоу больше не срывается, если у других данных общины есть ошибка проверки. Ошибки сервера при загрузке теперь пишутся в журнал",
+        "text_en": "Slideshow image upload no longer fails when other unrelated community data has a validation problem. Server errors on upload are now logged"
+      }
+    ]
+  },
+  {
     "version": "1.43.3",
     "date": "2026-12-10",
     "items": [
