@@ -27,7 +27,8 @@ async function main() {
   for await (const raw of cursor) {
     communities += 1;
     const doc = Synagogue.hydrate(raw);
-    // schemas use validateModifiedOnly, so force a full validation or the scan sees nothing\n    const err = doc.validateSync(undefined, { validateModifiedOnly: false });
+    // schemas use validateModifiedOnly, so force a full validation or the scan sees nothing
+    const err = doc.validateSync(undefined, { validateModifiedOnly: false });
     const counts = new Map();
     if (err && err.errors) {
       Object.keys(err.errors).forEach((fieldPath) => {
