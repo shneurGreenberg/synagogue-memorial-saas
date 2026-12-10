@@ -411,16 +411,60 @@ function handleUpload(fields) {
     };
 }
 
+function wantsJsonResponse(req) {
+    if (req.xhr) {
+        return true;
+    }
+    const requestedWith = String(req.get('X-Requested-With') || '').toLowerCase();
+    if (requestedWith === 'xmlhttprequest') {
+        return true;
+    }
+    const accept = String(req.get('Accept') || '').toLowerCase();
+    return accept.includes('json');
+}
+
+function requestAdminLang(req) {
+    if (req.adminLanguage) {
+        return normalizeAdminLang(req.adminLanguage);
+    }
+    const header = String(req.get('Accept-Language') || '');
+    const match = header.match(/\b(he|ru|en)\b/i);
+    return match ? match[1].toLowerCase() : 'en';
+}
+
+function jsonGuardError(req, status, code) {
+    const t = getTranslator(requestAdminLang(req));
+    const body = { ok: false, error: t(code === 'session_expired' ? 'session_expired' : 'forbidden') };
+    if (code) {
+        body.code = code;
+    }
+    return resStatusJson(status, body);
+}
+
+function resStatusJson(status, body) {
+    return { status, body };
+}
+
+function sendGuard(res, payload) {
+    return res.status(payload.status).json(payload.body);
+}
+
 // Middleware to check auth
 const requireAdmin = (req, res, next) => {
-    if (req.session.adminSlug) {
+    if (req.session && req.session.adminSlug) {
         return next();
     }
-    res.redirect('/admin/login');
+    if (wantsJsonResponse(req)) {
+        return sendGuard(res, jsonGuardError(req, 401, 'session_expired'));
+    }
+    return res.redirect('/admin/login');
 };
 
 const requireFullAdmin = (req, res, next) => {
-    if (req.session.adminUsername) {
+    if (req.session && req.session.adminUsername) {
+        if (wantsJsonResponse(req)) {
+            return sendGuard(res, jsonGuardError(req, 403, 'forbidden'));
+        }
         return res.status(403).send('Forbidden');
     }
     return next();
@@ -513,6 +557,9 @@ function requirePermission(permission) {
 
         const permissions = req.adminPermissions || FULL_ADMIN_PERMISSIONS;
         if (!permissionAllows(permissions, permission)) {
+            if (wantsJsonResponse(req)) {
+                return sendGuard(res, jsonGuardError(req, 403, 'forbidden'));
+            }
             return res.redirect(getDefaultLandingPath(req.params.slug, permissions));
         }
 
@@ -529,6 +576,9 @@ function requireAnyPermission(...permissionKeys) {
         const permissions = req.adminPermissions || FULL_ADMIN_PERMISSIONS;
         const allowed = permissionKeys.some((key) => permissionAllows(permissions, key));
         if (!allowed) {
+            if (wantsJsonResponse(req)) {
+                return sendGuard(res, jsonGuardError(req, 403, 'forbidden'));
+            }
             return res.redirect(getDefaultLandingPath(req.params.slug, permissions));
         }
 

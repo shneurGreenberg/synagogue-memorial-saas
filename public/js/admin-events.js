@@ -362,11 +362,25 @@
   }
 
   async function readJson(response) {
+    if (response.status === 401) {
+      var expired = new Error(labels.sessionExpired || 'Your session expired. Sign in again.');
+      expired.code = 'session_expired';
+      throw expired;
+    }
+    if (response.status === 413) {
+      throw new Error(labels.tooLarge || 'The file is larger than 10 MB. Choose a smaller file.');
+    }
     var contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
-      throw new Error('Unexpected server response');
+      throw new Error(labels.badResponse || 'Unexpected server response');
     }
-    return response.json();
+    var payload = await response.json();
+    if (payload && payload.code === 'session_expired') {
+      var coded = new Error(payload.error || labels.sessionExpired || 'Your session expired. Sign in again.');
+      coded.code = 'session_expired';
+      throw coded;
+    }
+    return payload;
   }
 
   function formBodyFromForm(form) {
@@ -433,6 +447,11 @@
       window.setTimeout(hideBusy, 400);
     } catch (err) {
       hideBusy();
+      if (err && err.code === 'session_expired') {
+        window.alert(err.message || labels.sessionExpired || 'Your session expired. Sign in again.');
+        window.location.href = '/admin/login';
+        return;
+      }
       showStatus(mapEventSaveError(err.message), 'error', form);
     }
   }
@@ -595,6 +614,11 @@
       showStatus(labels.saved || 'Saved', 'success', null);
     }).catch(function (err) {
       hideBusy();
+      if (err && err.code === 'session_expired') {
+        window.alert(err.message || labels.sessionExpired || 'Your session expired. Sign in again.');
+        window.location.href = '/admin/login';
+        return;
+      }
       showStatus(err.message || 'Reorder failed', 'error', null);
     });
   });

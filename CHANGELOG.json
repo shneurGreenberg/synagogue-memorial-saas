@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.43.3",
+    "date": "2026-12-10",
+    "items": [
+      {
+        "type": "fixed",
+        "text": "כשפג תוקף ההתחברות לניהול, העלאת תמונה מציגה «פג תוקף ההתחברות» ומפנה להתחברות מחדש, במקום הודעה מטעה על סוג הקובץ. תמונות גדולות מ-8MB מוקטנות בדפדפן לפני ההעלאה כדי לעבור את מגבלת השרת",
+        "text_ru": "Когда сессия управления истекла, загрузка фото показывает «сессия истекла» и ведёт на вход, вместо вводящего в заблуждение сообщения о типе файла. Фото больше 8 МБ уменьшаются в браузере перед отправкой, чтобы пройти ограничение сервера",
+        "text_en": "When the admin session has expired, a photo upload says the session expired and sends you to sign in again, instead of a misleading file-type message. Photos larger than 8 MB are shrunk in the browser before upload so they pass the server limit"
+      }
+    ]
+  },
+  {
     "version": "1.43.2",
     "date": "2026-12-10",
     "items": [
