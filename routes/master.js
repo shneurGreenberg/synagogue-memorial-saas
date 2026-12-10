@@ -34,8 +34,6 @@ const {
   createLoginRateLimiter,
   createApiRateLimiter,
   regenerateSession,
-  isAllowedImageUpload,
-  isAllowedCommunityLogoUpload,
   publicErrorMessage,
 } = require('../lib/http-security');
 const OnboardingInvite = require('../models/OnboardingInvite');
@@ -48,6 +46,8 @@ const {
 const { processCommunityLogoUpload } = require('../lib/community-logo-upload');
 const { applyDefaultCommunityQrToDocument } = require('../lib/default-community-qr');
 const { MAX_UPLOAD_BYTES } = require('../lib/upload-limits');
+const { imageFileFilter, normalizeUploadError } = require('../lib/image-upload-policy');
+const { verifyRequestUploads } = require('../lib/upload-magic');
 const loginRateLimiter = createLoginRateLimiter();
 const uploadsMigrationRateLimiter = createApiRateLimiter();
 
@@ -79,16 +79,10 @@ const masterUpload = multer({
         files: 12,
     },
     fileFilter(req, file, cb) {
-        if (file.fieldname === 'logo') {
-            if (!isAllowedCommunityLogoUpload(file)) {
-                return cb(new Error('image_only'));
-            }
-        } else if (file.fieldname === 'donationQrImage') {
-            if (!isAllowedImageUpload(file)) {
-                return cb(new Error('image_only'));
-            }
+        if (file.fieldname !== 'logo' && file.fieldname !== 'donationQrImage') {
+            return cb(null, true);
         }
-        cb(null, true);
+        return imageFileFilter({ svgFields: ['logo'] })(req, file, cb);
     },
 });
 
@@ -349,8 +343,20 @@ router.get('/new', requireMaster, (req, res) => {
 router.post('/add', requireMaster, (req, res) => {
     wizardUpload(req, res, async (uploadErr) => {
         if (uploadErr) {
-            const code = uploadErr.message === 'image_only' ? 'error_upload' : 'error_upload';
-            return res.redirect(`/master/new?error=${code}`);
+            const friendly = normalizeUploadError(uploadErr, req);
+            if (req.xhr || String(req.get('Accept') || '').includes('json')) {
+                return res.status(friendly.status || 400).json({ ok: false, error: friendly.message });
+            }
+            return res.redirect('/master/new?error=error_upload');
+        }
+
+        const magicError = verifyRequestUploads(req, ['logo'], ['logo', 'donationQrImage']);
+        if (magicError) {
+            const friendly = normalizeUploadError({ code: magicError, message: magicError }, req);
+            if (req.xhr || String(req.get('Accept') || '').includes('json')) {
+                return res.status(friendly.status || 400).json({ ok: false, error: friendly.message });
+            }
+            return res.redirect('/master/new?error=error_upload');
         }
 
         try {

@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.43.2",
+    "date": "2026-12-10",
+    "items": [
+      {
+        "type": "fixed",
+        "text": "העלאת תמונה למצגת ולשאר מסכי הניהול לא נכשלת עוד עם «שגיאת שרת» כשסוג הקובץ חריג. לפורמט לא נתמך כגון HEIC מוצגת הודעה ברורה",
+        "text_ru": "Загрузка изображения в слайд-шоу и другие экраны управления больше не заканчивается «ошибкой сервера» при необычном типе файла. Для неподдерживаемого формата, например HEIC, показывается понятное сообщение",
+        "text_en": "Slideshow and other admin image uploads no longer fail with a server error for unusual file types. Unsupported formats such as HEIC show a clear message"
+      }
+    ]
+  },
+  {
     "version": "1.43.1",
     "date": "2026-12-05",
     "items": [

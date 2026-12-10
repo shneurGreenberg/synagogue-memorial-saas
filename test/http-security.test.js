@@ -15,6 +15,9 @@ describe('http security helpers', () => {
     assert.equal(isAllowedImageUpload({ mimetype: 'image/webp' }), true);
     assert.equal(isAllowedImageUpload({ mimetype: 'image/gif' }), true);
     assert.equal(isAllowedImageUpload({ mimetype: 'image/svg+xml' }), false);
+    assert.equal(isAllowedImageUpload({ mimetype: 'application/octet-stream' }), true);
+    assert.equal(isAllowedImageUpload({ mimetype: '' }), true);
+    assert.equal(isAllowedImageUpload({ mimetype: 'image/heic' }), false);
     assert.equal(isAllowedImageUpload({ mimetype: 'application/pdf' }), false);
     assert.equal(isAllowedImageUpload(null), false);
   });
@@ -23,6 +26,9 @@ describe('http security helpers', () => {
     const previous = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
     assert.equal(publicErrorMessage(new Error('db exploded')), 'Internal server error');
+    const shown = new Error('Only JPEG or PNG');
+    shown.userFacing = true;
+    assert.equal(publicErrorMessage(shown), 'Only JPEG or PNG');
     process.env.NODE_ENV = previous || 'test';
   });
 

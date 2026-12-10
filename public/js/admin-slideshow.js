@@ -87,11 +87,27 @@
   }
 
   async function readJson(response) {
-    var contentType = response.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-      throw new Error('Unexpected server response');
+    var text = '';
+    try {
+      text = await response.text();
+    } catch (readErr) {
+      text = '';
     }
-    return response.json();
+    var payload = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch (parseErr) {
+        payload = null;
+      }
+    }
+    if (!payload || typeof payload !== 'object') {
+      var fallback = response.status === 413
+        ? (labels.tooLarge || 'The file is larger than 50 MB. Choose a smaller file.')
+        : (labels.badResponse || labels.uploadFailed || 'The server did not accept the image. Choose a JPEG or PNG file.');
+      throw new Error(fallback);
+    }
+    return payload;
   }
 
   async function submitSettings(form) {
@@ -127,9 +143,34 @@
     }
   }
 
+  var MAX_SLIDE_BYTES = 50 * 1024 * 1024;
+
+  function rejectSlideLocally(message, input) {
+    hideBusy();
+    window.alert(message);
+    if (input) {
+      input.value = '';
+    }
+  }
+
+  function isHeicSlide(file) {
+    var name = String((file && file.name) || '').toLowerCase();
+    var type = String((file && file.type) || '').toLowerCase();
+    return type === 'image/heic' || type === 'image/heif' || /\.heic$/.test(name) || /\.heif$/.test(name);
+  }
+
   async function uploadSlide(file, input) {
     var uploadUrl = config.uploadUrl || (input && input.getAttribute('data-upload-url'));
     if (!uploadUrl || !file) {
+      return;
+    }
+
+    if (file.size > MAX_SLIDE_BYTES) {
+      rejectSlideLocally(labels.tooLarge || 'The file is larger than 50 MB. Choose a smaller file.', input);
+      return;
+    }
+    if (isHeicSlide(file)) {
+      rejectSlideLocally(labels.heic || 'HEIC/HEIF is not supported. Convert the photo to JPEG or PNG and choose it again.', input);
       return;
     }
 

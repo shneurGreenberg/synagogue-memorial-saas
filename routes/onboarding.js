@@ -19,10 +19,9 @@ const { hashPassword } = require('../lib/password');
 const { processCommunityLogoUpload } = require('../lib/community-logo-upload');
 const { PENDING_LOGO_DIR } = require('../lib/onboarding-approve');
 const { normalizeLogoBackground } = require('../lib/theme-typography');
-const {
-  createApiRateLimiter,
-  isAllowedCommunityLogoUpload,
-} = require('../lib/http-security');
+const { createApiRateLimiter } = require('../lib/http-security');
+const { imageFileFilter, normalizeUploadError, sendUploadRejection } = require('../lib/image-upload-policy');
+const { verifyRequestUploads } = require('../lib/upload-magic');
 const {
   resolveOnboardingLang,
   readOnboardingLangCookie,
@@ -62,12 +61,7 @@ const upload = multer({
     },
   }),
   limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
-  fileFilter(req, file, cb) {
-    if (!isAllowedCommunityLogoUpload(file)) {
-      return cb(new Error('image_only'));
-    }
-    cb(null, true);
-  },
+  fileFilter: imageFileFilter({ svgFields: ['logo'] }),
 });
 
 async function loadInvite(token) {
@@ -220,12 +214,22 @@ router.post('/:token', (req, res) => {
     const redirectBase = `/join/${encodeURIComponent(req.params.token)}`;
     const jsonResponse = wantsOnboardingJson(req);
 
+    req.adminLanguage = lang;
     if (uploadErr) {
-      const code = uploadErr.message === 'image_only' ? 'upload' : 'upload';
+      const friendly = normalizeUploadError(uploadErr, req);
       if (jsonResponse) {
-        return res.status(400).json(onboardingErrorPayload(code, lang));
+        return sendUploadRejection(req, res, friendly);
       }
-      return res.redirect(`${redirectBase}?lang=${lang}&error=${code}`);
+      return res.redirect(`${redirectBase}?lang=${lang}&error=upload`);
+    }
+
+    const magicError = verifyRequestUploads(req, ['logo']);
+    if (magicError) {
+      const friendly = normalizeUploadError({ code: magicError, message: magicError }, req);
+      if (jsonResponse) {
+        return sendUploadRejection(req, res, friendly);
+      }
+      return res.redirect(`${redirectBase}?lang=${lang}&error=upload`);
     }
 
     try {
