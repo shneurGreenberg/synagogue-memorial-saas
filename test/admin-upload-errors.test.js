@@ -77,6 +77,7 @@ describe('slideshow image upload errors', () => {
       markModified() {},
       save: async () => {},
     });
+    Synagogue.updateOne = async () => ({ acknowledged: true, modifiedCount: 1 });
 
     const imageOptimize = require('../lib/image-optimize');
     imageOptimize.storeUploadedImageOriginal = (filePath) => {

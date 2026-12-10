@@ -140,66 +140,7 @@ function allowMobileApiCors(req, res, next) {
   return next();
 }
 
-function getRequestHost(req) {
-  const forwarded = String(req.get('X-Forwarded-Host') || '')
-    .split(',')[0]
-    .trim();
-  return forwarded || String(req.get('Host') || '').trim();
-}
-
-function hostnameFromHostHeader(hostHeader) {
-  if (!hostHeader) {
-    return '';
-  }
-
-  try {
-    return new URL(`http://${hostHeader}`).hostname.toLowerCase();
-  } catch {
-    return String(hostHeader).split(':')[0].toLowerCase();
-  }
-}
-
-function requireSameOrigin(req, res, next) {
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    return next();
-  }
-
-  // Dev/test clients (curl) and same-site cookies already reduce CSRF risk.
-  // Enforce Origin/Referer matching only in production.
-  if (!isProduction) {
-    return next();
-  }
-
-  const hostHeader = getRequestHost(req);
-  const expectedHost = hostnameFromHostHeader(hostHeader);
-  if (!expectedHost) {
-    return next();
-  }
-
-  const origin = req.get('Origin');
-  const referer = req.get('Referer');
-  let sourceHost = '';
-
-  try {
-    if (origin) {
-      sourceHost = new URL(origin).hostname.toLowerCase();
-    } else if (referer) {
-      sourceHost = new URL(referer).hostname.toLowerCase();
-    }
-  } catch {
-    return res.status(403).send('Forbidden');
-  }
-
-  if (!sourceHost) {
-    return res.status(403).send('Forbidden');
-  }
-
-  if (sourceHost === expectedHost) {
-    return next();
-  }
-
-  return res.status(403).send('Forbidden');
-}
+const { requireSameOrigin } = require('./lib/same-origin');
 
 app.use(allowMobileApiCors);
 const { MAX_IMAGE_BODY } = require('./lib/upload-limits');
@@ -244,7 +185,18 @@ function adminSession(req, res, next) {
   return sessionMiddleware(req, res, next);
 }
 
-app.use('/admin', adminSession, requireSameOrigin, adminRoutes);
+function logAdminPostFailure(req, res, next) {
+  res.on('finish', () => {
+    if (req.method !== 'POST' || res.statusCode < 400) return;
+    const raw = req.headers['content-length'];
+    const bytes = raw == null || raw === '' ? 0 : (Number(raw) || 0);
+    const pathOnly = String(req.originalUrl || req.url || '').split('?')[0];
+    console.error('[admin-http]', req.method, pathOnly, res.statusCode, bytes);
+  });
+  next();
+}
+
+app.use('/admin', logAdminPostFailure, adminSession, requireSameOrigin, adminRoutes);
 app.use('/master', sessionMiddleware, requireSameOrigin, masterRoutes);
 app.use('/join', onboardingRoutes);
 

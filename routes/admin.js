@@ -54,6 +54,8 @@ const {
   boardSubtitleThemeToUpdate,
 } = require('../lib/board-subtitle');
 const { parseSlideshowSettingsBody, parseSlideshowScheduleFromBody, hasSlideshowSchedulePayload } = require('../lib/slideshow-admin-settings');
+const { buildSlideshowAddImages, applySlideshowEdit, applySlideshowDelete } = require('../lib/slideshow-images');
+const { logRouteError } = require('../lib/route-error-log');
 const {
   parseFontScalesFromBody,
   normalizeTileOpacity,
@@ -518,6 +520,14 @@ function deleteSlideshowImageFiles(urls) {
             /* image store must not block slideshow cleanup */
         }
     });
+}
+
+async function loadSlideshowImagesDoc(slug) {
+    const query = Synagogue.findOne({ slug }, { 'slideshow.images': 1 });
+    if (query && typeof query.lean === 'function') {
+        return query.lean();
+    }
+    return query;
 }
 
 async function fetchSlideshow(slug) {
@@ -2602,6 +2612,7 @@ router.post('/:slug/slideshow/settings', requireAdmin, requireAnyPermission('eve
         invalidateAdminSynagogueCache(req.params.slug);
         return res.json({ ok: true, slideshow: await fetchSlideshow(req.params.slug) });
     } catch (err) {
+        logRouteError(req, err, { status: 500 });
         return res.status(500).json({ ok: false, error: publicErrorMessage(err) });
     }
 });
@@ -2612,7 +2623,7 @@ router.post('/:slug/slideshow/add', requireAdmin, requireAnyPermission('events',
         if (!req.file) {
             return res.status(400).json({ ok: false, error: 'Image is required' });
         }
-        const synagogue = await Synagogue.findOne({ slug: req.params.slug });
+        const synagogue = await loadSlideshowImagesDoc(req.params.slug);
         if (!synagogue) {
             return res.status(404).json({ ok: false, error: 'Synagogue not found' });
         }
@@ -2622,10 +2633,11 @@ router.post('/:slug/slideshow/add', requireAdmin, requireAnyPermission('events',
             .filter(Boolean);
 
         const optimizedFilename = storeUploadedImageOriginal(req.file.path);
-        synagogue.slideshow = synagogue.slideshow || {};
-        synagogue.slideshow.images = [{ url: optimizedFilename, text: '' }];
-        synagogue.markModified('slideshow.images');
-        await synagogue.save();
+        const newImages = buildSlideshowAddImages(optimizedFilename);
+        await Synagogue.updateOne(
+            { slug: req.params.slug },
+            { $set: { 'slideshow.images': newImages } },
+        );
 
         deleteSlideshowImageFiles(previousUrls);
 
@@ -2633,6 +2645,7 @@ router.post('/:slug/slideshow/add', requireAdmin, requireAnyPermission('events',
         invalidateAdminSynagogueCache(req.params.slug);
         return res.json({ ok: true, slideshow: await fetchSlideshow(req.params.slug) });
     } catch (err) {
+        logRouteError(req, err, { status: 500 });
         return res.status(500).json({ ok: false, error: publicErrorMessage(err) });
     }
 });
@@ -2641,38 +2654,30 @@ router.post('/:slug/slideshow/edit', requireAdmin, requireAnyPermission('events'
     if (req.params.slug !== req.session.adminSlug) return res.status(403).send('Forbidden');
     try {
         const { slideId, text } = req.body;
-        const updateFields = {
-            'slideshow.images.$.text': sanitizeRichText(text || ''),
-        };
-
-        if (req.file) {
-            updateFields['slideshow.images.$.url'] = storeUploadedImageOriginal(req.file.path);
-        }
-
+        const nextText = sanitizeRichText(text || '');
+        const nextUrl = req.file ? storeUploadedImageOriginal(req.file.path) : '';
         const slideIdStr = String(slideId || '').trim();
-        const synagogue = await Synagogue.findOne({ slug: req.params.slug });
+        const synagogue = await loadSlideshowImagesDoc(req.params.slug);
         if (!synagogue) {
             return res.status(404).json({ ok: false, error: 'Synagogue not found' });
         }
-        const slide = ((synagogue.slideshow && synagogue.slideshow.images) || [])
-            .find((entry) => {
-                if (!entry) return false;
-                const candidates = [entry._id, entry.id].filter((value) => value != null && value !== '');
-                return candidates.some((value) => String(value) === slideIdStr);
-            });
-        if (!slide) {
+        const edited = applySlideshowEdit(
+            (synagogue.slideshow && synagogue.slideshow.images) || [],
+            slideIdStr,
+            { text: nextText, url: nextUrl },
+        );
+        if (!edited.found) {
             return res.status(404).json({ ok: false, error: 'Slide not found' });
         }
-        slide.text = updateFields['slideshow.images.$.text'];
-        if (updateFields['slideshow.images.$.url']) {
-            slide.url = updateFields['slideshow.images.$.url'];
-        }
-        synagogue.markModified('slideshow.images');
-        await synagogue.save();
+        await Synagogue.updateOne(
+            { slug: req.params.slug },
+            { $set: { 'slideshow.images': edited.images } },
+        );
         invalidateBoardCache(req.params.slug);
         invalidateAdminSynagogueCache(req.params.slug);
         return res.json({ ok: true, slideshow: await fetchSlideshow(req.params.slug) });
     } catch (err) {
+        logRouteError(req, err, { status: 500 });
         return res.status(500).json({ ok: false, error: publicErrorMessage(err) });
     }
 });
@@ -2686,44 +2691,28 @@ router.post('/:slug/slideshow/delete', requireAdmin, requireAnyPermission('event
             return res.status(400).json({ ok: false, error: 'slideId is required' });
         }
 
-        const synagogue = await Synagogue.findOne({ slug: req.params.slug });
+        const synagogue = await loadSlideshowImagesDoc(req.params.slug);
         if (!synagogue) {
             return res.status(404).json({ ok: false, error: 'Synagogue not found' });
         }
 
-        const images = (synagogue.slideshow && synagogue.slideshow.images) || [];
-        
-        // Handle index-based deletion for legacy slides (slide-0, slide-1, etc.)
-        if (slideIdStr.startsWith('slide-')) {
-            const index = parseInt(slideIdStr.substring(6), 10);
-            if (Number.isFinite(index) && index >= 0 && index < images.length) {
-                images.splice(index, 1);
-                synagogue.slideshow.images = images;
-                synagogue.markModified('slideshow.images');
-                await synagogue.save();
-                invalidateBoardCache(req.params.slug);
-                invalidateAdminSynagogueCache(req.params.slug);
-                return res.json({ ok: true, slideshow: await fetchSlideshow(req.params.slug) });
-            }
-        }
-        
-        // Handle ID-based deletion for slides with _id
-        const nextImages = images.filter((slide) => {
-            if (!slide) return true;
-            const candidates = [slide._id, slide.id].filter((value) => value != null && value !== '');
-            return !candidates.some((value) => String(value) === slideIdStr);
-        });
-        if (nextImages.length === images.length) {
+        const removed = applySlideshowDelete(
+            (synagogue.slideshow && synagogue.slideshow.images) || [],
+            slideIdStr,
+        );
+        if (!removed.found) {
             return res.status(404).json({ ok: false, error: 'Slide not found' });
         }
 
-        synagogue.slideshow.images = nextImages;
-        synagogue.markModified('slideshow.images');
-        await synagogue.save();
+        await Synagogue.updateOne(
+            { slug: req.params.slug },
+            { $set: { 'slideshow.images': removed.images } },
+        );
         invalidateBoardCache(req.params.slug);
         invalidateAdminSynagogueCache(req.params.slug);
         return res.json({ ok: true, slideshow: await fetchSlideshow(req.params.slug) });
     } catch (err) {
+        logRouteError(req, err, { status: 500 });
         return res.status(500).json({ ok: false, error: publicErrorMessage(err) });
     }
 });
@@ -3082,6 +3071,7 @@ router.use((err, req, res, next) => {
     const status = error.userFacing
         ? (error.status || 400)
         : (error.status || error.statusCode || 500);
+    logRouteError(req, err, { status });
     const message = publicErrorMessage(error);
 
     if (error.userFacing || err instanceof multer.MulterError) {
