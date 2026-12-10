@@ -86,6 +86,19 @@
     syncModeSwitchThumb(form);
   }
 
+  function sessionExpiredMessage() {
+    return labels.sessionExpired || 'Your session expired. Sign in again.';
+  }
+
+  function tooLargeMessage() {
+    return labels.tooLarge || 'The file is larger than 10 MB. Choose a smaller file.';
+  }
+
+  function confirmSessionExpired() {
+    window.alert(sessionExpiredMessage());
+    window.location.href = '/admin/login';
+  }
+
   async function readJson(response) {
     var text = '';
     try {
@@ -101,11 +114,16 @@
         payload = null;
       }
     }
+    if (response.status === 401 || (payload && payload.code === 'session_expired')) {
+      var expired = new Error((payload && payload.error) || sessionExpiredMessage());
+      expired.code = 'session_expired';
+      throw expired;
+    }
+    if (response.status === 413) {
+      throw new Error(tooLargeMessage());
+    }
     if (!payload || typeof payload !== 'object') {
-      var fallback = response.status === 413
-        ? (labels.tooLarge || 'The file is larger than 50 MB. Choose a smaller file.')
-        : (labels.badResponse || labels.uploadFailed || 'The server did not accept the image. Choose a JPEG or PNG file.');
-      throw new Error(fallback);
+      throw new Error(labels.badResponse || labels.uploadFailed || 'The server did not accept the image. Choose a JPEG or PNG file.');
     }
     return payload;
   }
@@ -127,6 +145,11 @@
 
       var payload = await readJson(response);
       if (!response.ok || !payload.ok) {
+        if (payload && payload.code === 'session_expired') {
+          var expired = new Error(payload.error || sessionExpiredMessage());
+          expired.code = 'session_expired';
+          throw expired;
+        }
         throw new Error((payload && payload.error) || 'Request failed');
       }
 
@@ -139,11 +162,17 @@
       window.setTimeout(hideBusy, 600);
     } catch (err) {
       hideBusy();
+      if (err && err.code === 'session_expired') {
+        confirmSessionExpired();
+        return;
+      }
       window.alert(err.message || 'Save failed');
     }
   }
 
-  var MAX_SLIDE_BYTES = 50 * 1024 * 1024;
+  var SHRINK_ABOVE_BYTES = 8 * 1024 * 1024;
+  var MAX_SLIDE_BYTES = 10 * 1024 * 1024;
+  var PROXY_SAFE_BYTES = 9.5 * 1024 * 1024;
 
   function rejectSlideLocally(message, input) {
     hideBusy();
@@ -159,24 +188,99 @@
     return type === 'image/heic' || type === 'image/heif' || /\.heic$/.test(name) || /\.heif$/.test(name);
   }
 
+  function canvasToJpegBlob(canvas, quality) {
+    return new Promise(function (resolve) {
+      canvas.toBlob(function (blob) { resolve(blob); }, 'image/jpeg', quality);
+    });
+  }
+
+  async function decodeSlideBitmap(file) {
+    if (typeof createImageBitmap !== 'function') {
+      return null;
+    }
+    try {
+      return await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch (orientedErr) {
+      try {
+        return await createImageBitmap(file);
+      } catch (plainErr) {
+        return null;
+      }
+    }
+  }
+
+  async function shrinkSlideFile(file) {
+    var bitmap = await decodeSlideBitmap(file);
+    if (!bitmap) {
+      throw new Error('decode');
+    }
+    async function draw(maxSide, quality) {
+      var longest = Math.max(bitmap.width, bitmap.height) || 1;
+      var scale = Math.min(1, maxSide / longest);
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      var ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return canvasToJpegBlob(canvas, quality);
+    }
+    var blob = await draw(2560, 0.85);
+    if (blob && blob.size > PROXY_SAFE_BYTES) {
+      blob = await draw(1920, 0.7);
+    }
+    if (bitmap.close) {
+      bitmap.close();
+    }
+    if (!blob) {
+      throw new Error('decode');
+    }
+    var base = String(file.name || 'slide').replace(/\.[^.]+$/, '') || 'slide';
+    return new File([blob], base + '.jpg', { type: 'image/jpeg' });
+  }
+
+  async function prepareSlideFile(file) {
+    if (file.size <= SHRINK_ABOVE_BYTES) {
+      return file;
+    }
+    try {
+      return await shrinkSlideFile(file);
+    } catch (err) {
+      var heic = new Error(labels.heic || 'HEIC/HEIF is not supported. Convert the photo to JPEG or PNG and choose it again.');
+      heic.code = 'heic';
+      throw heic;
+    }
+  }
+
   async function uploadSlide(file, input) {
     var uploadUrl = config.uploadUrl || (input && input.getAttribute('data-upload-url'));
     if (!uploadUrl || !file) {
       return;
     }
 
-    if (file.size > MAX_SLIDE_BYTES) {
-      rejectSlideLocally(labels.tooLarge || 'The file is larger than 50 MB. Choose a smaller file.', input);
-      return;
-    }
     if (isHeicSlide(file)) {
       rejectSlideLocally(labels.heic || 'HEIC/HEIF is not supported. Convert the photo to JPEG or PNG and choose it again.', input);
       return;
     }
 
+    var uploadFile = file;
+    try {
+      uploadFile = await prepareSlideFile(file);
+    } catch (prepErr) {
+      rejectSlideLocally(prepErr.message || tooLargeMessage(), input);
+      return;
+    }
+    if (file.size > MAX_SLIDE_BYTES && uploadFile.size > PROXY_SAFE_BYTES) {
+      rejectSlideLocally(tooLargeMessage(), input);
+      return;
+    }
+    if (uploadFile.size > PROXY_SAFE_BYTES) {
+      rejectSlideLocally(tooLargeMessage(), input);
+      return;
+    }
+
     showBusy(labels.saving || 'Saving...');
     var formData = new FormData();
-    formData.append('image', file);
+    formData.append('image', uploadFile, uploadFile.name || 'slide.jpg');
 
     try {
       var response = await fetch(uploadUrl, {
@@ -191,6 +295,11 @@
 
       var payload = await readJson(response);
       if (!response.ok || !payload.ok) {
+        if (payload && payload.code === 'session_expired') {
+          var expiredUpload = new Error(payload.error || sessionExpiredMessage());
+          expiredUpload.code = 'session_expired';
+          throw expiredUpload;
+        }
         throw new Error((payload && payload.error) || labels.uploadFailed || 'Upload failed');
       }
 
@@ -201,6 +310,10 @@
       window.setTimeout(hideBusy, 600);
     } catch (err) {
       hideBusy();
+      if (err && err.code === 'session_expired') {
+        confirmSessionExpired();
+        return;
+      }
       window.alert(err.message || labels.uploadFailed || 'Upload failed');
       if (input) {
         input.value = '';
