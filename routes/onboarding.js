@@ -32,7 +32,8 @@ const { OFFICIAL_LOGO_FILENAME } = require('../lib/board-defaults');
 const { buildPublicBoardThemeRender } = require('../lib/public-board-theme');
 const { MAX_UPLOAD_BYTES } = require('../lib/upload-limits');
 
-const router = express.Router();
+const { createAsyncRouter } = require('../lib/async-routes');
+const router = createAsyncRouter();
 const placesRateLimiter = createApiRateLimiter();
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
@@ -155,6 +156,8 @@ router.get('/api/places', placesRateLimiter, async (req, res) => {
     );
     res.json((data || []).map(formatPlace));
   } catch (err) {
+    const { logRouteError } = require('../lib/route-error-log');
+    logRouteError(req, err, { status: 502 });
     res.status(502).json({ error: err.message });
   }
 });

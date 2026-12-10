@@ -114,19 +114,21 @@ async function updateMongo(slug, data, force) {
     return false;
   }
 
-  synagogue.people = normalizePeople(data.people);
-  synagogue.dailyCites = data.dailyCites || synagogue.dailyCites || [];
+  const people = normalizePeople(data.people);
+  const $set = {
+    people,
+    dailyCites: data.dailyCites || synagogue.dailyCites || [],
+  };
   if (data.title) {
-    synagogue.title = data.title;
-    synagogue.titles = synagogue.titles || {};
-    if (!synagogue.titles.ru) synagogue.titles.ru = data.title;
+    $set.title = data.title;
+    if (!synagogue.titles || !synagogue.titles.ru) $set['titles.ru'] = data.title;
   }
   if (typeof data.weeklyChapterEnabled === 'boolean') {
-    synagogue.weeklyChapterEnabled = data.weeklyChapterEnabled;
+    $set.weeklyChapterEnabled = data.weeklyChapterEnabled;
   }
 
-  await synagogue.save();
-  console.log(`MongoDB: saved ${synagogue.people.length} people for /s/${slug}`);
+  await Synagogue.updateOne({ _id: synagogue._id }, { $set });
+  console.log(`MongoDB: saved ${people.length} people for /s/${slug}`);
   await mongoose.disconnect();
   return true;
 }

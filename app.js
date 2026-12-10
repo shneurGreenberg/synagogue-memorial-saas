@@ -40,6 +40,9 @@ const {
   createApiRateLimiter,
   publicErrorMessage,
 } = require('./lib/http-security');
+const { requestContextMiddleware } = require('./lib/request-context');
+const { httpErrorFinishMiddleware, wantsJsonError } = require('./lib/http-error-log');
+const { installProcessGuards } = require('./lib/process-guards');
 const { getOnboardingTranslator } = require('./lib/onboarding-i18n');
 const adminRoutes = require('./routes/admin');
 const masterRoutes = require('./routes/master');
@@ -51,8 +54,11 @@ const session = require('express-session');
 const MongoStore = require('connect-mongo');
 
 assertProductionSecrets();
+installProcessGuards();
 
 const app = express();
+app.use(requestContextMiddleware);
+app.use(httpErrorFinishMiddleware);
 // Cache-bust compiled SCSS (css/ is built at deploy and served immutable)
 app.locals.cssVersion = String(Date.now());
 const isProduction = process.env.NODE_ENV === 'production';
@@ -645,6 +651,18 @@ app.get('/s/:slug', async (req, res) => {
     console.error('Board page error:', err);
     return res.status(500).send(publicErrorMessage(err));
   }
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+  const status = Number(err && (err.status || err.statusCode)) || 500;
+  const message = publicErrorMessage(err);
+  if (wantsJsonError(req)) {
+    return res.status(status).json({ ok: false, error: message });
+  }
+  return res.status(status).type('text/plain').send(message);
 });
 
 const PORT = process.env.PORT || 3000;

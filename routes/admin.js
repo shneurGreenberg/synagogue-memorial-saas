@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
-const router = express.Router();
+const { createAsyncRouter } = require('../lib/async-routes');
+const router = createAsyncRouter();
 const Synagogue = require('../models/Synagogue');
 const multer = require('multer');
 const path = require('path');
@@ -511,13 +512,13 @@ function deleteSlideshowImageFiles(urls) {
                 fs.unlinkSync(filePath);
             }
         } catch {
-            /* ignore missing or locked files */
+            // benign: missing or locked slideshow image file
         }
         try {
             const { forgetNamedFile } = require('../lib/image-store');
             forgetNamedFile('images', filename);
         } catch {
-            /* image store must not block slideshow cleanup */
+            // benign: image-store cleanup must not block slideshow delete
         }
     });
 }
@@ -1393,7 +1394,10 @@ router.get('/:slug/home', requireAdmin, async (req, res) => {
                 yahrzeitWeekCount = Array.isArray(bundle.weekEntries) ? bundle.weekEntries.length : 0;
                 // 1.40.0 I86: the dashboard lists the coming yahrzeits with a WhatsApp share button.
                 upcomingReminders = buildReminderShareRows(synagogue, bundle.upcomingWeek, perms);
-            } catch (e) { yahrzeitWeekCount = 0; }
+            } catch (e) {
+                console.error('[swallowed]', 'admin.home.yahrzeitWeek', e && e.name, e && e.code, e && e.message);
+                yahrzeitWeekCount = 0;
+            }
             missingGenderCount = (synagogue.people || []).filter((p) => p && p.gender !== 'male' && p.gender !== 'female').length;
         }
         renderAdmin(res, 'admin/home', {
@@ -1432,7 +1436,10 @@ router.get('/:slug/dashboard', requireAdmin, requirePermission('settings'), asyn
                     adminLanguage: synagogue && synagogue.adminLanguage,
                 });
                 dashboardReminders = buildReminderShareRows(synagogue, bundle.upcomingWeek, req.adminPermissions);
-            } catch (e) { dashboardReminders = []; }
+            } catch (e) {
+                console.error('[swallowed]', 'admin.dashboard.reminders', e && e.name, e && e.code, e && e.message);
+                dashboardReminders = [];
+            }
         }
         renderAdmin(res, 'admin/dashboard', {
             synagogue: enriched,

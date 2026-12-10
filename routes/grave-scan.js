@@ -23,7 +23,8 @@ const {
 } = require('../lib/image-upload-policy');
 const { buildPublicBoardThemeRender } = require('../lib/public-board-theme');
 
-const router = express.Router();
+const { createAsyncRouter } = require('../lib/async-routes');
+const router = createAsyncRouter();
 
 const scanRateLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,

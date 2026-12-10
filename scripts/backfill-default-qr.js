@@ -47,7 +47,23 @@ async function main() {
       continue;
     }
     await applyPlannedCommunityQrBackfill(row, doc, planned);
-    await doc.save();
+    const ps = doc.publicSubmission || {};
+    const $set = {};
+    if (planned.registrationQrImage) {
+      $set['publicSubmission.registrationQrImage'] = ps.registrationQrImage || '';
+      if (ps.registrationQrEncodedUrl) {
+        $set['publicSubmission.registrationQrEncodedUrl'] = ps.registrationQrEncodedUrl;
+      }
+    }
+    if (planned.donationQrImage) {
+      $set['publicSubmission.donationQrImage'] = ps.donationQrImage || '';
+      if (ps.donationQrEncodedUrl) {
+        $set['publicSubmission.donationQrEncodedUrl'] = ps.donationQrEncodedUrl;
+      }
+    }
+    if (Object.keys($set).length) {
+      await Synagogue.updateOne({ _id: doc._id }, { $set });
+    }
     updated += 1;
     console.log(`[apply] backfilled QR for ${label}`);
   }

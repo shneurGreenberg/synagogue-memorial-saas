@@ -19,8 +19,7 @@ async function main() {
     const resolved = resolveTimezone(current, loc.lat, loc.long);
 
     if (current !== resolved || !isValidIanaTimezone(current)) {
-      synagogue.location = { ...loc.toObject?.() || loc, timezone: resolved };
-      await synagogue.save();
+      await Synagogue.updateOne({ _id: synagogue._id }, { $set: { 'location.timezone': resolved } });
       console.log(`${synagogue.slug}: ${current} -> ${resolved}`);
       fixed += 1;
     }

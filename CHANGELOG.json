@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.43.5",
+    "date": "2026-12-11",
+    "items": [
+      {
+        "type": "fixed",
+        "text": "שמירת נתונים של קהילה לא נכשלת עוד כשלנתונים אחרים של אותה קהילה יש בעיית תקינות. כל שגיאת שרת נרשמת ביומן, ובקשות שנכשלו נרשמות",
+        "text_ru": "Сохранение данных общины больше не срывается, если у других данных той же общины есть ошибка проверки. Любая ошибка сервера пишется в журнал, и неудачные запросы записываются",
+        "text_en": "Saving a community no longer fails when other unrelated data of that community has a validation problem. Every server error is logged, and failed requests are recorded"
+      }
+    ]
+  },
+  {
     "version": "1.43.4",
     "date": "2026-12-11",
     "items": [
