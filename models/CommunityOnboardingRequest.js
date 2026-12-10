@@ -34,6 +34,8 @@ const CommunityOnboardingRequestSchema = new mongoose.Schema({
   reviewedAt: { type: Date, default: null },
   rejectReason: { type: String, default: '' },
   createdSynagogueSlug: { type: String, default: '' },
+}, {
+  validateModifiedOnly: true,
 });
 
 module.exports = mongoose.model('CommunityOnboardingRequest', CommunityOnboardingRequestSchema);

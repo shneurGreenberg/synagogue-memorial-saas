@@ -39,7 +39,8 @@ const {
   formatPublicSubmitLabel,
 } = require('../lib/public-add-name-labels');
 
-const router = express.Router();
+const { createAsyncRouter } = require('../lib/async-routes');
+const router = createAsyncRouter();
 const OFFICIAL_LOGO_FILENAME = 'kaddish-official-logo.svg';
 const publicSubmissionRateLimiter = createPublicSubmissionRateLimiter();
 

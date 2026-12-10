@@ -41,9 +41,9 @@ async function main() {
   }
 
   if (disable) {
-    syn.presentationOverlay = { enabled: false, image: '', intervalMs: 180000, durationMs: 10000 };
-    await syn.save();
-    try { invalidateBoardCache(slug); } catch (_) {}
+    const presentationOverlay = { enabled: false, image: '', intervalMs: 180000, durationMs: 10000 };
+    await Synagogue.updateOne({ _id: syn._id }, { $set: { presentationOverlay } });
+    try { invalidateBoardCache(slug); } catch (_) { /* benign: cache invalidation */ }
     console.log(`Disabled presentation overlay for ${slug}`);
     await mongoose.disconnect();
     return;
@@ -59,15 +59,15 @@ async function main() {
     console.warn(`Warning: ${localPath} does not exist yet — upload the file before/with deploy.`);
   }
 
-  syn.presentationOverlay = {
+  const presentationOverlay = {
     enabled: true,
     image,
     intervalMs: Number.isFinite(intervalMs) ? intervalMs : 180000,
     durationMs: Number.isFinite(durationMs) ? durationMs : 10000,
   };
-  await syn.save();
-  try { invalidateBoardCache(slug); } catch (_) {}
-  console.log(`Enabled presentation overlay for ${slug}:`, syn.presentationOverlay);
+  await Synagogue.updateOne({ _id: syn._id }, { $set: { presentationOverlay } });
+  try { invalidateBoardCache(slug); } catch (_) { /* benign: cache invalidation */ }
+  console.log(`Enabled presentation overlay for ${slug}:`, presentationOverlay);
   await mongoose.disconnect();
 }
 

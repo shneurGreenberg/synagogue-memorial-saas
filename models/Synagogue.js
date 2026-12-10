@@ -587,6 +587,22 @@ const SynagogueSchema = new mongoose.Schema({
     skippedSteps: [String],
     createdAt: Date,
   },
+}, {
+  // Existing documents validate only paths this save changed, so unrelated legacy
+  // data cannot reject an update. New documents still validate in full.
+  validateModifiedOnly: true,
+});
+
+[
+  PersonContactSchema,
+  ContactDirectoryEntrySchema,
+  PersonAddRequestSchema,
+  PersonSchema,
+  DailyCiteSchema,
+  CommunityEventSchema,
+  SavedViewSchema,
+].forEach((schema) => {
+  schema.set('validateModifiedOnly', true);
 });
 
 SynagogueSchema.pre('save', function normalizeSavedViewsBeforeSave(next) {

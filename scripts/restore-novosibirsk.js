@@ -44,21 +44,20 @@ async function main() {
   const dailyCites = database.data.dailyCites || [];
   const location = existing.location || {};
 
-  existing.people = people;
-  existing.dailyCites = dailyCites;
+  const $set = {
+    people,
+    dailyCites,
+    weeklyChapterEnabled: database.data.weeklyChapterEnabled ?? existing.weeklyChapterEnabled,
+    'location.timezone': resolveTimezone(location.timezone, location.lat, location.long),
+  };
   if (!existing.title || existing.title === 'Novosibirsk Synagogue') {
-    existing.title = database.data.title || existing.title;
+    $set.title = database.data.title || existing.title;
   }
   if (existing.titles && !existing.titles.ru) {
-    existing.titles.ru = database.data.title || existing.title;
+    $set['titles.ru'] = database.data.title || existing.title || $set.title;
   }
-  existing.weeklyChapterEnabled = database.data.weeklyChapterEnabled ?? existing.weeklyChapterEnabled;
-  existing.location = {
-    ...location,
-    timezone: resolveTimezone(location.timezone, location.lat, location.long),
-  };
 
-  await existing.save();
+  await Synagogue.updateOne({ _id: existing._id }, { $set });
   console.log(`Restored ${people.length} people and ${dailyCites.length} daily cites for ${SLUG}.`);
   await mongoose.disconnect();
 }

@@ -7,6 +7,8 @@ const OnboardingInviteSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
   expiresAt: { type: Date, default: null },
   revoked: { type: Boolean, default: false },
+}, {
+  validateModifiedOnly: true,
 });
 
 OnboardingInviteSchema.statics.generateToken = function generateToken() {

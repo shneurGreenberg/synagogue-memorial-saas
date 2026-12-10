@@ -6,6 +6,8 @@ const storedTranslationSchema = new mongoose.Schema({
   sourceText: { type: String, default: '' },
   translatedText: { type: String, default: '' },
   createdAt: { type: Date, default: Date.now },
+}, {
+  validateModifiedOnly: true,
 });
 
 storedTranslationSchema.index({ sourceHash: 1, langPair: 1 }, { unique: true });

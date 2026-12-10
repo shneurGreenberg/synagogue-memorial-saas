@@ -2,7 +2,8 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
-const router = express.Router();
+const { createAsyncRouter } = require('../lib/async-routes');
+const router = createAsyncRouter();
 const Synagogue = require('../models/Synagogue');
 const { hashPassword } = require('../lib/password');
 const { normalizeSlug, isValidSlug } = require('../lib/normalize-slug');
@@ -545,7 +546,8 @@ function formatSubmittedAt(date) {
     }
     try {
         return new Date(date).toLocaleString();
-    } catch {
+    } catch (err) {
+        console.error('[swallowed]', 'master.formatSubmittedAt', err && err.name, err && err.code, err && err.message);
         return String(date);
     }
 }
@@ -574,10 +576,11 @@ router.post('/onboarding/approve', requireMaster, async (req, res) => {
         }
 
         const synagogue = await createSynagogueFromOnboardingRequest(request);
-        request.status = 'approved';
-        request.reviewedAt = new Date();
-        request.createdSynagogueSlug = synagogue.slug;
-        await request.save();
+        const reviewedAt = new Date();
+        await CommunityOnboardingRequest.updateOne(
+            { _id: request._id },
+            { $set: { status: 'approved', reviewedAt, createdSynagogueSlug: synagogue.slug } },
+        );
         invalidateBoardCache(synagogue.slug);
 
         return res.redirect(`/master/communities?onboarding_saved=1&created=${encodeURIComponent(synagogue.slug)}#master-onboarding`);
@@ -596,10 +599,10 @@ router.post('/onboarding/reject', requireMaster, async (req, res) => {
             return res.redirect('/master/communities#master-onboarding');
         }
 
-        request.status = 'rejected';
-        request.reviewedAt = new Date();
-        request.rejectReason = reason;
-        await request.save();
+        await CommunityOnboardingRequest.updateOne(
+            { _id: request._id },
+            { $set: { status: 'rejected', reviewedAt: new Date(), rejectReason: reason } },
+        );
 
         return res.redirect('/master/communities?onboarding_rejected=1#master-onboarding');
     } catch (err) {
