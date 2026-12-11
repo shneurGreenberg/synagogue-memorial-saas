@@ -520,6 +520,12 @@ function deleteSlideshowImageFiles(urls) {
         } catch {
             // benign: image-store cleanup must not block slideshow delete
         }
+        try {
+            const { forgetNamedFile } = require('../lib/image-store');
+            forgetNamedFile('images', filename);
+        } catch {
+            /* image store must not block slideshow cleanup */
+        }
     });
 }
 
