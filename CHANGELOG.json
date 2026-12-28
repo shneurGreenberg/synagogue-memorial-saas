@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.43.6",
+    "date": "2026-12-28",
+    "items": [
+      {
+        "type": "changed",
+        "text": "בקריאה בספר תורה, אדם עם שם פרטי וללא שם אב או אם מוצג עם בן אברהם או בת שרה לפי המגדר ושפת הלוח. הנתונים השמורים אינם משתנים",
+        "text_ru": "В чтении Торы человек с именем и без имени отца или матери показывается как бен Авраам или бат Сара по полу и языку экрана. Сохранённые данные не меняются",
+        "text_en": "On the Torah reading, a person with a first name and no father or mother is shown as ben Avraham or bat Sarah according to gender and the board language. Stored data is unchanged"
+      }
+    ]
+  },
+  {
     "version": "1.43.5",
     "date": "2026-12-11",
     "items": [
